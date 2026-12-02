@@ -8,9 +8,9 @@
   "windowsImage": "windows-2022",
   "osBuild": "20348",
   "driveLetter": "X",
-  "tailscaleIp": "100.71.197.68",
+  "tailscaleIp": "100.106.2.82",
   "durationMinutes": 300,
-  "startUtc": "2026-12-02T11:38:54.9910202Z",
-  "runId": "46872841537",
-  "lastUpdatedUtc": "2026-12-02T16:36:33.2688507Z"
+  "startUtc": "2026-12-02T16:40:11.6001038Z",
+  "runId": "46927267403",
+  "lastUpdatedUtc": "2026-12-02T21:37:38.4061832Z"
 }
