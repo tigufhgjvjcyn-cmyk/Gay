@@ -2,15 +2,15 @@
   "machineId": "may-phu-2",
   "releaseTag": "aistv-storage-may-phu-2",
   "user": "runneradmin",
-  "sid": "S-1-5-21-1995136769-2955844435-1397185536-500",
+  "sid": "S-1-5-21-3699051342-101845505-2735656583-500",
   "password": "Aistv@2026",
   "passwordSource": "fixed_input",
   "windowsImage": "windows-2022",
   "osBuild": "20348",
   "driveLetter": "X",
-  "tailscaleIp": "100.69.173.23",
+  "tailscaleIp": "100.126.78.66",
   "durationMinutes": 300,
-  "startUtc": "2026-12-02T21:42:02.7437656Z",
-  "runId": "46976532466",
-  "lastUpdatedUtc": "2026-12-03T02:39:03.1755804Z"
+  "startUtc": "2026-12-03T02:42:54.4573619Z",
+  "runId": "47021525471",
+  "lastUpdatedUtc": "2026-12-03T07:40:15.2786505Z"
 }
