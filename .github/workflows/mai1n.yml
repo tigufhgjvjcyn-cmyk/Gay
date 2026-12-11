@@ -1,0 +1,119 @@
+name: macOS 26 Tahoe - Smooth + Tailscale + StarDesk
+
+on:
+  workflow_dispatch:
+    inputs:
+      keepalive_minutes:
+        description: 'Thời gian giữ máy chạy (phút, tối đa 360)'
+        required: true
+        type: choice
+        default: '360'
+        options: ['60', '120', '180', '240', '300', '360']
+
+permissions:
+  contents: read
+
+jobs:
+  macos-cloud:
+    # GitHub-hosted macOS 26 Apple Silicon runner: genuine macOS, not a themed Linux/Windows desktop.
+    runs-on: macos-26
+    timeout-minutes: 360
+    steps:
+      - name: Verify genuine macOS 26 runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          sw_vers
+          [[ "$(sw_vers -productVersion)" == 26.* ]] || { echo 'Runner is not macOS 26'; exit 1; }
+          echo "Architecture: $(uname -m)"
+          echo "CPU cores: $(sysctl -n hw.ncpu)"
+          echo "Memory: $(sysctl -n hw.memsize | awk '{printf "%.1f GiB\n", $1/1024/1024/1024}')"
+          echo "Disk: $(df -h / | tail -1)"
+
+      - name: Install and connect Tailscale
+        shell: bash
+        env:
+          TS_AUTHKEY: ${{ secrets.TS_AUTHKEY }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          [[ -n "${TS_AUTHKEY:-}" ]] || { echo 'Missing repository secret TS_AUTHKEY'; exit 1; }
+          pkg="$RUNNER_TEMP/Tailscale-macos.pkg"
+          curl --fail --location --retry 3 'https://pkgs.tailscale.com/stable/Tailscale-latest-macos.pkg' -o "$pkg"
+          sudo installer -pkg "$pkg" -target /
+          TS='/Applications/Tailscale.app/Contents/MacOS/Tailscale'
+          [[ -x "$TS" ]] || { echo 'Tailscale CLI was not installed'; exit 1; }
+          open -a Tailscale || true
+          sudo "$TS" up --authkey="$TS_AUTHKEY" --hostname="macos26-${RUN_ID}" --accept-dns=true
+          "$TS" status
+          echo "TAILSCALE_IP=$("$TS" ip -4 | head -n1)" >> "$GITHUB_ENV"
+
+      - name: Apply conservative smoothness tuning
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Reduce desktop animation/compositing overhead without disabling security,
+          # background services, Spotlight, WindowServer, or system updates.
+          defaults write NSGlobalDomain NSAutomaticWindowAnimationsEnabled -bool false
+          defaults write NSGlobalDomain NSWindowResizeTime -float 0.001
+          defaults write com.apple.dock expose-animation-duration -float 0.10
+          defaults write com.apple.dock autohide-delay -float 0
+          defaults write com.apple.dock autohide-time-modifier -float 0.12
+          defaults write com.apple.finder DisableAllAnimations -bool true
+          defaults write NSGlobalDomain AppleReduceMotion -bool true
+          defaults write NSGlobalDomain AppleReduceTransparency -bool true
+          killall Dock 2>/dev/null || true
+          killall Finder 2>/dev/null || true
+          echo 'Applied safe UI responsiveness settings.'
+          echo 'No CPU/RAM/GPU limits or security protections were disabled.'
+
+      - name: Install StarDesk macOS host app
+        shell: bash
+        env:
+          STAR_DESK_DMG_URL: ${{ secrets.STAR_DESK_DMG_URL }}
+        run: |
+          set -euo pipefail
+          [[ -n "${STAR_DESK_DMG_URL:-}" ]] || {
+            echo 'Missing STAR_DESK_DMG_URL. Add the direct official macOS DMG download URL from stardesk.net/download as a repository secret.' >&2
+            exit 1
+          }
+          dmg="$RUNNER_TEMP/StarDesk-macOS.dmg"
+          curl --fail --location --retry 3 "$STAR_DESK_DMG_URL" -o "$dmg"
+          hdiutil attach "$dmg" -nobrowse -quiet
+          mounted="$(hdiutil info | awk '/\/Volumes\// {print $NF}' | tail -n1)"
+          [[ -n "$mounted" && -d "$mounted" ]] || { echo 'Could not mount StarDesk DMG'; exit 1; }
+          app="$(find "$mounted" -maxdepth 3 -name 'StarDesk.app' -type d -print -quit)"
+          [[ -n "$app" ]] || { echo 'StarDesk.app not found in the official DMG'; hdiutil detach "$mounted" -quiet || true; exit 1; }
+          sudo ditto "$app" /Applications/StarDesk.app
+          hdiutil detach "$mounted" -quiet || true
+          codesign --verify --deep --strict /Applications/StarDesk.app
+          open -a /Applications/StarDesk.app || true
+          echo 'StarDesk installed in /Applications and launch requested.'
+          echo 'Sign in with the same account as the Android client. macOS may require first-time Screen Recording and Accessibility approval.'
+
+      - name: Publish machine details
+        shell: bash
+        run: |
+          {
+            echo '## macOS 26 machine ready'
+            echo ''
+            echo "- macOS: $(sw_vers -productVersion)"
+            echo "- Architecture: $(uname -m)"
+            echo "- CPU cores: $(sysctl -n hw.ncpu)"
+            echo "- RAM: $(sysctl -n hw.memsize | awk '{printf "%.1f GiB", $1/1024/1024/1024}')"
+            echo "- Tailscale IP: ${TAILSCALE_IP:-not available}"
+            echo '- StarDesk: installed; sign in on the host and Android client with the same account.'
+            echo '- Smoothness: conservative UI animation/transparency settings applied.'
+            echo '- This GitHub-hosted runner is temporary and is destroyed when the workflow ends.'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep machine alive
+        shell: bash
+        env:
+          KEEPALIVE: ${{ inputs.keepalive_minutes }}
+        run: |
+          set -euo pipefail
+          minutes="${KEEPALIVE:-360}"
+          case "$minutes" in 60|120|180|240|300|360) ;; *) minutes=360 ;; esac
+          echo "Keeping macOS 26 runner online for up to ${minutes} minutes."
+          sleep "$((minutes * 60))"
